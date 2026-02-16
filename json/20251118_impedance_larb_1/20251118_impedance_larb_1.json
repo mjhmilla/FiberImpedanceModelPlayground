@@ -1,0 +1,48 @@
+{
+    "trials":
+    [
+        "larb_01_passive_055Lo_20251118.json",
+        "larb_02_active_055Lo_20251118.json",
+        "larb_03_passive_070Lo_20251118.json",
+        "larb_04_active_070Lo_20251118.json",
+        "larb_05_passive_085Lo_20251118.json",
+        "larb_06_active_085Lo_20251118.json",
+        "larb_07_passive_100Lo_20251118.json",
+        "larb_08_active_100Lo_20251118.json",
+        "larb_09_passive_115Lo_20251118.json",
+        "larb_10_active_115Lo_20251118.json",
+        "larb_11_passive_130Lo_20251118.json",
+        "larb_12_active_130Lo_20251118.json",
+        "larb_13_passive_145Lo_20251118.json",
+        "larb_14_active_145Lo_20251118.json"
+    ],
+    "experiment":
+    {
+        "date": "2025/11/18",
+        "location": "University of Stuttgart",
+        "experimenter": "Sven Weidner",
+        "apparatus": "Aurora 1400A",
+        "specimen": "rat edl",
+        "temperature_C": 12,
+        "temperatureControl": true,
+        "length_mm": 0.9651,
+        "width_mm": 0.062,
+        "height_mm": 0.08,
+        "maximum_isometric_stress_kPa" : null,
+        "rho_kg_m3" : 1060.0,
+        "material" : "muscle"
+    },
+    "funding":
+    {
+        "agency": "Deutsche Forschungsgemeinschaft",
+        "number": "540349998",
+        "authors": "Matthew Millard, André Tomalka",
+        "institution": "Institute of Sport and Movement Science, University of Stuttgart, Stuttgart, Germany"
+    },
+    "ethics":
+    {
+        "board": "Regierungspräsidium Stuttgart, Referat 35",
+        "number": "RPS35-9185-99/411",
+        "dates": "January 1, 2024 to December 31, 2028"
+    }
+}
