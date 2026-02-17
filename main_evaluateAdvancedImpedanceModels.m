@@ -10,15 +10,22 @@ addpath(fullfile(rootDir,'src'));
 
 plotDir = fullfile(rootDir,'output');
 
-jsonFile = fullfile(rootDir,'json','20251118_impedance_larb_1',...
-                    'analysis_larb_08_active_100Lo_20251118.json');
+expName             = '20251118_impedance_larb_1';
+%'20251118_impedance_larb_1'
+%'20251118_impedance_larb_2';
+
+trialFileName       = 'analysis_larb_08_active_100Lo_20251118';
+%'analysis_larb_08_active_100Lo_20251118'
+%'analysis_larb_06_active_100Lo_20251118';
+
+jsonFile = fullfile(rootDir,'json',expName,[trialFileName,'.json']);
+
 
 jsonStr = fileread(jsonFile);
 
 jsonData= jsondecode(jsonStr);
 
-expJsonFile = fullfile(rootDir,'json','20251118_impedance_larb_1',...
-                                '20251118_impedance_larb_1.json');
+expJsonFile = fullfile(rootDir,'json',expName,[expName,'.json']);
 expJsonStr = fileread(expJsonFile);
 
 expJsonData=jsondecode(expJsonStr);
@@ -71,6 +78,68 @@ area_m2 = area_mm2 * (mm2m*mm2m);
 
 length_mm = expJsonData.experiment.length_mm;
 length_m  = length_mm*mm2m;
+
+%%
+% New model to test:
+%
+%           k2
+%        |-/\/\/-|
+% |--[---|       |--
+%    d1  |---[---|
+%           d2
+%  
+% d1: represents the cross-bridge-actin bond.
+% k2 & d2: represents the impedance of the attached cross-bridges
+%%
+M2026(1).abcd = [0,1,1,1;...
+                 1,0.1,0,0];
+
+paramMapM2026(3) = struct('branch',[],'abcd',[]);
+
+paramMapM2026(1).branch   = 1;
+paramMapM2026(1).abcd     = [1,2]; 
+paramMapM2026(2).branch   = 1;
+paramMapM2026(2).abcd     = [2,1]; 
+paramMapM2026(3).branch   = 1;
+paramMapM2026(3).abcd     = [2,2];
+
+fitVecM2026 = zeros(length(paramMapM2026),1);
+for i=1:1:length(paramMapM2026)
+    idxB = paramMapM2026(i).branch;
+    row  = paramMapM2026(i).abcd(1,1);
+    col  = paramMapM2026(i).abcd(1,2);
+    fitVecM2026(i,1) = M2026(idxB).abcd(row,col);
+end
+
+settingsFitM2026.fittingFrequency     = expData.frequency;
+settingsFitM2026.objScale             = [1/max(jsonData(4).segment.H2.gain),...
+                                         1/max(jsonData(4).segment.H2.phase)];
+settingsFitM2026.argScale             = ones(size(fitVecM2026));
+
+settingsM2026.paramMap            = paramMapM2026;
+settingsM2026.defaultParameters   = M2026;
+settingsM2026.applyParameterMap   = 1;
+
+responseM2026Fcn = ...
+    @(arg1,arg2)calcMaxwellKelvinVoigtNetworkImpedance(arg1,arg2,settingsM2026);
+
+errorVec2026S = calcImpedanceModelError( fitVecM2026,responseM2026Fcn,...
+                                    expData,settingsFitM2026,0);
+
+errorM2026Fcn = @(arg)calcImpedanceModelError(arg,...
+                    responseM2026Fcn,expData,settingsFitM2026,0);
+
+fitVecM2026Norm = fitVecM2026 ./ settingsFitM2026.argScale;
+options = optimset('MaxFunEvals',1e4,'MaxIter',1e4);
+[x,resnorm,residual,exitflag] = ...
+    lsqnonlin(errorM2026Fcn,fitVecM2026Norm,zeros(size(fitVecM2026Norm)),[],options);
+
+
+M2026FitResponse = responseM2026Fcn(settingsFitM2026.fittingFrequency,x);
+
+errorVecF2026 = calcImpedanceModelError( x,responseM2026Fcn,...
+                                    expData,settingsFitM2026,0);
+
 
 %%
 % Kawai M, Brandt PW. Sinusoidal analysis: a high resolution method for 
@@ -153,7 +222,7 @@ options = optimset('MaxFunEvals',1e4,'MaxIter',1e4);
 KB1980FitResponse = responseMKVFcn(settingsFitMKV.fittingFrequency,x);
 
 errorVecF = calcImpedanceModelError( x,responseMKVFcn,...
-                                    expData,settingsFitMKV,1);
+                                    expData,settingsFitMKV,0);
 
 %%
 % De Winkel ME, Blangé T, Treijtel BW. The complex Young's modulus of 
@@ -299,7 +368,12 @@ subplot('Position',reshape(subPlotPanel(1,1,:),1,4));
     plot(   KB1980FitResponse.frequency./(2*pi),...
             KB1980FitResponse.gain,...
             '-','Color',lineColors.purple,...
-            'DisplayName','KB1980-fit');            
+            'DisplayName','KB1980-fit');   
+    hold on;
+    plot(   M2026FitResponse.frequency./(2*pi),...
+            M2026FitResponse.gain,...
+            '-','Color',lineColors.cyan,...
+            'DisplayName','Model');        
     hold on;
     h=legend('Location','best','NumColumns',2);
     lPos = h.Position;
@@ -328,7 +402,11 @@ subplot('Position',reshape(subPlotPanel(1,2,:),1,4));
             '-','Color',lineColors.purple,...
             'DisplayName','KB1980-fit');            
     hold on;
-
+    plot(   M2026FitResponse.frequency./(2*pi),...
+            M2026FitResponse.phase.*(180/pi),...
+            '-','Color',lineColors.cyan,...
+            'DisplayName','Model');        
+    hold on;
     xlabel('Frequency (Hz)');
     ylabel('Phase (degrees)');
     title('B.');
@@ -351,7 +429,11 @@ subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
             '-','Color',lineColors.purple,...
             'DisplayName','KB1980-fit');            
     hold on;
-
+    plot(   M2026FitResponse.frequency./(2*pi),...
+            M2026FitResponse.storage,...
+            '-','Color',lineColors.cyan,...
+            'DisplayName','Model');        
+    hold on;
     xlabel('Frequency (Hz)');
     ylabel('Storage Modulus N/m');
     title('D.');
@@ -370,14 +452,40 @@ subplot('Position',reshape(subPlotPanel(2,2,:),1,4));
          KB1980FitResponse.loss,...
          '-','Color',lineColors.purple,'DisplayName','KB1980-fit');            
     hold on;
- 
+    plot(   M2026FitResponse.frequency./(2*pi),...
+            M2026FitResponse.loss,...
+            '-','Color',lineColors.cyan,...
+            'DisplayName','Model');        
     hold on;
+
     xlabel('Frequency (Hz)');
-    ylabel('Loss Modulus N/m');
+    ylabel('Loss Modulus Ns/m');
     title('E.');
     box off;
 
- 
+subplot('Position',reshape(subPlotPanel(2,3,:),1,4));
+    plot(jsonData(4).segment.H2.gain.*cos(jsonData(4).segment.H2.phase),...
+         jsonData(4).segment.H2.gain.*sin(jsonData(4).segment.H2.phase),...
+         '-','Color',[1,1,1].*0.5,'LineWidth',1);
+    hold on;
+    plot(WBT1993FitResponse.storage,...
+         WBT1993FitResponse.loss,...
+     '-','Color',lineColors.red,'DisplayName','WBT1993-fit');            
+    hold on;
+    plot(KB1980FitResponse.storage,...
+         KB1980FitResponse.loss,...
+         '-','Color',lineColors.purple,'DisplayName','KB1980-fit');            
+    hold on;
+    plot(   M2026FitResponse.storage,...
+            M2026FitResponse.loss,...
+            '-','Color',lineColors.cyan,...
+            'DisplayName','Model');        
+    hold on; 
+   
+    xlabel('Storage N/m');
+    ylabel('Loss Modulus Ns/m');
+    title('F.');
+    box off; 
 
 
 if(flag_plotWBT1993==1)
@@ -463,7 +571,7 @@ end
 
 figH=configPlotExporter(figH, ...
                 pageWidth, pageHeight);
-fileName =    ['fig_ImpedanceModels'];
+fileName =    ['fig_ImpedanceModels_',trialFileName];
 print('-dpdf', fullfile(plotDir,[fileName,'.pdf']));    
 saveas(figH,fullfile(plotDir,[fileName,'.fig']));
 
