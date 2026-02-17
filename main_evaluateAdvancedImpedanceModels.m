@@ -2,7 +2,8 @@ clc;
 close all;
 clear all;
 
-mm2m=(0.001);
+flag_plotWBT1993=0;
+
 
 rootDir = getRootProjectDirectory();
 addpath(fullfile(rootDir,'src'));
@@ -21,6 +22,10 @@ expJsonFile = fullfile(rootDir,'json','20251118_impedance_larb_1',...
 expJsonStr = fileread(expJsonFile);
 
 expJsonData=jsondecode(expJsonStr);
+
+expData.frequency = jsonData(4).segment.H2.frequencyHz * (2*pi);
+expData.gain        = jsonData(4).segment.H2.gain;
+expData.phase       = jsonData(4).segment.H2.phase;
 
 %%
 % Plot Configuration
@@ -49,6 +54,106 @@ baseFontSize        = 12;
                       plotHorizMarginCm,...
                       plotVertMarginCm,...
                       baseFontSize); 
+%%
+%
+% Basic parameters
+%
+%%
+mm2m=(0.001);
+
+omegaMax = 90;
+omegaHz = [0:0.01:1]' .* omegaMax;
+omega = omegaHz .* (2*pi);
+
+area_mm2 = (pi/4)*expJsonData.experiment.width_mm ...
+                 *expJsonData.experiment.height_mm;
+area_m2 = area_mm2 * (mm2m*mm2m);
+
+length_mm = expJsonData.experiment.length_mm;
+length_m  = length_mm*mm2m;
+
+%%
+% Kawai M, Brandt PW. Sinusoidal analysis: a high resolution method for 
+% correlating biochemical reactions with physiological processes in 
+% activated skeletal muscles of rabbit, frog and crayfish. Journal of 
+% Muscle Research & Cell Motility. 1980 Sep;1(3):279-303.
+%%
+% Here
+% Z(s) = (P1 + P2 s)/(P3 + P4s)
+%
+% Note that this notation differs from Kawai & Brandt. Also note that
+% Kawai and Brandt did publish a,b,c but not A,B,C
+%
+KB1980(4) = struct('abcd',[]);
+
+
+
+%H
+KB1980(1).abcd = [1,0,        0, 0];
+KB1980(2).abcd = [0,1,0.87*2*pi, 1];
+KB1980(3).abcd = [0,1,21.9*2*pi, 1];
+KB1980(4).abcd = [0,1,83.8*2*pi, 1];
+
+paramMapMKV(7) = struct('branch',[],'abcd',[]);
+
+paramMapMKV(1).branch = 1;
+paramMapMKV(1).abcd=[1,1];
+
+paramMapMKV(2).branch = 2;
+paramMapMKV(2).abcd=[1,2];
+
+paramMapMKV(3).branch = 2;
+paramMapMKV(3).abcd=[1,3];
+
+paramMapMKV(4).branch = 3;
+paramMapMKV(4).abcd=[1,2];
+
+paramMapMKV(5).branch = 3;
+paramMapMKV(5).abcd=[1,3];
+
+paramMapMKV(6).branch = 4;
+paramMapMKV(6).abcd=[1,2];
+
+paramMapMKV(7).branch = 4;
+paramMapMKV(7).abcd=[1,3];
+
+fitVecMKV0 = zeros(length(paramMapMKV),1);
+for i=1:1:length(paramMapMKV)
+    idxB = paramMapMKV(i).branch;
+    row = paramMapMKV(i).abcd(1,1);
+    col = paramMapMKV(i).abcd(1,2);
+    fitVecMKV0(i,1) = KB1980(idxB).abcd(row,col);
+end
+
+
+settingsFitMKV.fittingFrequency     = expData.frequency;
+settingsFitMKV.objScale             = [1/max(jsonData(4).segment.H2.gain),...
+                                       1/max(jsonData(4).segment.H2.phase)];
+settingsFitMKV.argScale             = ones(size(fitVecMKV0));
+
+settingsMKV.paramMap            = paramMapMKV;
+settingsMKV.defaultParameters   = KB1980;
+settingsMKV.applyParameterMap   = 1;
+
+responseMKVFcn = ...
+    @(arg1,arg2)calcMaxwellKelvinVoigtNetworkImpedance(arg1,arg2,settingsMKV);
+
+errorVecS = calcImpedanceModelError( fitVecMKV0,responseMKVFcn,...
+                                    expData,settingsFitMKV,0);
+
+errorMKVFcn = @(arg)calcImpedanceModelError(arg,...
+                    responseMKVFcn,expData,settingsFitMKV,0);
+
+fitVecMKVNorm = fitVecMKV0 ./ settingsFitMKV.argScale;
+options = optimset('MaxFunEvals',1e4,'MaxIter',1e4);
+[x,resnorm,residual,exitflag] = ...
+    lsqnonlin(errorMKVFcn,fitVecMKVNorm,zeros(size(fitVecMKVNorm)),[],options);
+
+
+KB1980FitResponse = responseMKVFcn(settingsFitMKV.fittingFrequency,x);
+
+errorVecF = calcImpedanceModelError( x,responseMKVFcn,...
+                                    expData,settingsFitMKV,1);
 
 %%
 % De Winkel ME, Blangé T, Treijtel BW. The complex Young's modulus of 
@@ -83,157 +188,276 @@ WBT1993(3).tau_s   = [       0;    3.77;   7.74e1;  1.18e3].*(1e-6);
 n=1;
 WBT1993(3).color = lineColors.cyan.*n + lineColors.blue.*(1-n);
 
-omegaMax = 90;
-omegaHz = [0:0.01:1]' .* omegaMax;
-omega = omegaHz .* (2*pi);
-
-area_mm2 = (pi/4)*expJsonData.experiment.width_mm ...
-                 *expJsonData.experiment.height_mm;
-area_m2 = area_mm2 * (mm2m*mm2m);
-
-length_mm = expJsonData.experiment.length_mm;
-length_m  = length_mm*mm2m;
-
 
 k0 = WBT1993(1).E_Nm2.*(area_m2/length_m);
 d0 = WBT1993(1).mu_Nsm2.*(area_m2/length_m);
 g0 = sqrt(k0.^2 + d0.^2);
 p0 = atan2(d0,k0);
 
-params0 = [g0;p0];
+paramsKV(1)=struct('k',[],'d',[]);
+paramsKV(1).k=k0;
+paramsKV(1).d=d0;
 
-expData.frequency = jsonData(4).segment.H2.frequencyHz * (2*pi);
-expData.gain        = jsonData(4).segment.H2.gain;
-expData.phase       = jsonData(4).segment.H2.phase;
+assert(length(k0)==length(d0),...
+       'Error: stiffness and damping lengths mismatch');
 
-settings.model              = 'NComponentKelvinVoigtModel';
-settings.fittingFrequency   = expData.frequency;
-settings.objScale  = [2/max(jsonData(4).segment.H2.gain),...
-                      1/max(jsonData(4).segment.H2.phase)];
-settings.lambda = 1;
+paramMapKV(4) = struct('branch',[],...
+                        'gainIndex',[],'phaseIndex',[],...
+                        'stiffnessIndex',[],'dampingIndex',[]);
+
+paramMapKV(1).branch        = 1;
+paramMapKV(1).gainIndex     = 1;
+paramMapKV(1).phaseIndex    = length(k0)+1;
+paramMapKV(1).stiffnessIndex= 1;
+paramMapKV(1).dampingIndex  = 1;
+
+paramMapKV(2).branch        = 1;
+paramMapKV(2).gainIndex     = 2;
+paramMapKV(2).phaseIndex    = length(k0)+2;
+paramMapKV(2).stiffnessIndex= 2;
+paramMapKV(2).dampingIndex  = 2;
+
+paramMapKV(3).branch        = 1;
+paramMapKV(3).gainIndex     = 3;
+paramMapKV(3).phaseIndex    = length(k0)+3;
+paramMapKV(3).stiffnessIndex= 3;
+paramMapKV(3).dampingIndex  = 3;
+
+paramMapKV(4).branch        = 1;
+paramMapKV(4).gainIndex     = 4;
+paramMapKV(4).phaseIndex    = length(k0)+4;
+paramMapKV(4).stiffnessIndex= 4;
+paramMapKV(4).dampingIndex  = 4;
+
+fitVecKV0 = zeros(length(paramMapKV)*2,1);
+
+for i=1:1:length(paramMapKV)
+    idxB = paramMapKV(i).branch;
+    idxG = paramMapKV(i).gainIndex;
+    idxP = paramMapKV(i).phaseIndex;
+    idxK = paramMapKV(i).stiffnessIndex;
+    idxD = paramMapKV(i).dampingIndex;
+
+    k = paramsKV(idxB).k(idxK);
+    d = paramsKV(idxB).d(idxD);
+    g = sqrt(k^2+d^2);
+    p=atan2(d,k);
+    fitVecKV0(idxG)=g;
+    fitVecKV0(idxP)=p;    
+end
 
 
-paramsNorm = params0;
-settings.argScale = ones(size(params0));
-errorFit   = calcImpedanceModelError(paramsNorm,expData,settings,0);
+settingsFitKV.fittingFrequency   = expData.frequency;
+settingsFitKV.objScale           = [1/max(jsonData(4).segment.H2.gain),...
+                                    1/max(jsonData(4).segment.H2.phase)];
 
-errorFcn = @(arg)calcImpedanceModelError(arg,expData,settings,0);
+settingsKV.paramMap            = paramMapKV;
+settingsKV.defaultParameters   = paramsKV;
+settingsKV.applyParameterMap   = 1;
 
+
+fitVecKVNorm    = fitVecKV0;
+responseKVFcn   =...
+    @(arg1,arg2)calcKelvinVoigtNetworkImpedance(arg1,arg2, settingsKV);
+
+settingsFitKV.argScale = ones(size(fitVecKV0));
+
+
+errorFit   = calcImpedanceModelError(fitVecKVNorm,...
+                responseKVFcn,expData,settingsFitKV,0);
+
+errorFcn = @(arg)calcImpedanceModelError(arg,responseKVFcn,...
+                    expData,settingsFitKV,0);
 
 options = optimset('MaxFunEvals',1e4,'MaxIter',1e3);
 [x,resnorm,residual,exitflag] = ...
-    lsqnonlin(errorFcn,paramsNorm,zeros(size(paramsNorm)),[],options);
+    lsqnonlin(errorFcn,fitVecKVNorm,zeros(size(fitVecKVNorm)),[],options);
 
-paramsNorm = settings.argScale.*x;    
-    
+WBT1993Fit = getKelvinVoigtNetworkParameters(x,settingsKV);
 
-errorFit=calcImpedanceModelError(paramsNorm,expData,settings,1);
+WBT1993FitResponse= calcKelvinVoigtNetworkImpedance(...
+                        settingsFitKV.fittingFrequency,x,settingsKV);
 here=1;
-
-
-
 
 
 figH=figure;
 
-for i = 1:1:length(WBT1993)
 
-    paramsNKV(1) = struct('k',[],'d',[]);
+figure(figH);
+subplot('Position',reshape(subPlotPanel(1,1,:),1,4));
 
-    paramsNKV(1).k=zeros(size(WBT1993(i).E_Nm2));
-    paramsNKV(1).d=zeros(size(WBT1993(i).E_Nm2));
+    plot(jsonData(4).segment.H2.frequencyHz,...
+         jsonData(4).segment.H2.gain,'-','Color',[1,1,1].*0.5,...
+         'DisplayName','Exp','LineWidth',1);
+    hold on;    
 
+    plot(   WBT1993FitResponse.frequency./(2*pi),...
+            WBT1993FitResponse.gain,...
+            '-','Color',lineColors.red,...
+            'DisplayName','WBT1993-fit');            
+    hold on;
+    plot(   KB1980FitResponse.frequency./(2*pi),...
+            KB1980FitResponse.gain,...
+            '-','Color',lineColors.purple,...
+            'DisplayName','KB1980-fit');            
+    hold on;
+    h=legend('Location','best','NumColumns',2);
+    lPos = h.Position;
+    h.Position(1)=0.;
+    h.Position(2)=0;
+    legend box off;        
 
-    for j=1:1:length(WBT1993(i).E_Nm2)
-        paramsNKV(1).k(j) = WBT1993(i).E_Nm2(j)*(area_m2/length_m);
-        paramsNKV(1).d(j) = WBT1993(i).mu_Nsm2(j)*(area_m2/length_m);
-    end
+    xlabel('Frequency (Hz)');
+    ylabel('Gain N/m');
+    title('A.');
 
-    responseNKV = calcNComponentKelvinVoigtModel(omega,paramsNKV);    
+    box off;
 
-    figure(figH);
-    subplot('Position',reshape(subPlotPanel(1,1,:),1,4));
-        if(i==1)
-            plot(jsonData(4).segment.H2.frequencyHz,...
-                 jsonData(4).segment.H2.gain,'-','Color',[1,1,1].*0.5,...
-                 'DisplayName','Exp','LineWidth',1);
-            hold on;    
-        end
-        plot(omegaHz,responseNKV.gain,'-','Color',WBT1993(i).color,...
-             'DisplayName',WBT1993(i).name);
-        hold on;
-        if(i==length(WBT1993))
-            h=legend('Location','best','NumColumns',2);
-            lPos = h.Position;
-            h.Position(1)=0.;
-            h.Position(2)=0;
-            legend box off;        
-        end
-        if(i==1)
-            xlabel('Frequency (Hz)');
-            ylabel('Gain N/m');
-            title('A.');
-        end
-        box off;
+subplot('Position',reshape(subPlotPanel(1,2,:),1,4));
+    plot(jsonData(4).segment.H2.frequencyHz,...
+         jsonData(4).segment.H2.phase.*(180/pi),...
+         '-','Color',[1,1,1].*0.5,'LineWidth',1);
+    hold on;    
+    plot(   WBT1993FitResponse.frequency./(2*pi),...
+            WBT1993FitResponse.phase.*(180/pi),...
+            '-','Color',lineColors.red,...
+            'DisplayName','WBT1993-fit');            
+    hold on;
+    plot(   KB1980FitResponse.frequency./(2*pi),...
+            KB1980FitResponse.phase.*(180/pi),...
+            '-','Color',lineColors.purple,...
+            'DisplayName','KB1980-fit');            
+    hold on;
+
+    xlabel('Frequency (Hz)');
+    ylabel('Phase (degrees)');
+    title('B.');
     
-    subplot('Position',reshape(subPlotPanel(1,2,:),1,4));
-        plot(jsonData(4).segment.H2.frequencyHz,...
-             jsonData(4).segment.H2.phase.*(180/pi),...
-             '-','Color',[1,1,1].*0.5,'LineWidth',1);
-        hold on;    
-        plot(omegaHz,responseNKV.phase.*(180/pi),...
-            '-','Color',WBT1993(i).color);
-        hold on;    
+    box off;
+    
 
-        xlabel('Frequency (Hz)');
-        ylabel('Phase (degrees)');
-        title('B.');
-        
-        box off;
+subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
+    plot(jsonData(4).segment.H2.frequencyHz,...
+         jsonData(4).segment.H2.gain.*cos(jsonData(4).segment.H2.phase),...
+         '-','Color',[1,1,1].*0.5,'LineWidth',1);
+    hold on;
+    plot(WBT1993FitResponse.frequency./(2*pi),...
+         WBT1993FitResponse.storage,...
+        '-','Color',lineColors.red,...
+        'DisplayName','WBT1993-fit');            
+    hold on;
+    plot(   KB1980FitResponse.frequency./(2*pi),...
+            KB1980FitResponse.storage,...
+            '-','Color',lineColors.purple,...
+            'DisplayName','KB1980-fit');            
+    hold on;
 
-    subplot('Position',reshape(subPlotPanel(1,3,:),1,4));
+    xlabel('Frequency (Hz)');
+    ylabel('Storage Modulus N/m');
+    title('D.');
+    box off;
 
+subplot('Position',reshape(subPlotPanel(2,2,:),1,4));
+    plot(jsonData(4).segment.H2.frequencyHz,...
+         jsonData(4).segment.H2.gain.*sin(jsonData(4).segment.H2.phase),...
+         '-','Color',[1,1,1].*0.5,'LineWidth',1);
+    hold on;
+    plot(WBT1993FitResponse.frequency./(2*pi),...
+         WBT1993FitResponse.loss,...
+     '-','Color',lineColors.red,'DisplayName','WBT1993-fit');            
+    hold on;
+    plot(KB1980FitResponse.frequency./(2*pi),...
+         KB1980FitResponse.loss,...
+         '-','Color',lineColors.purple,'DisplayName','KB1980-fit');            
+    hold on;
+ 
+    hold on;
+    xlabel('Frequency (Hz)');
+    ylabel('Loss Modulus N/m');
+    title('E.');
+    box off;
+
+ 
+
+
+if(flag_plotWBT1993==1)
+    for i = 1:1:length(WBT1993)
+    
+        paramsKV(1) = struct('k',[],'d',[]);
+    
+        paramsKV(1).k=zeros(size(WBT1993(i).E_Nm2));
+        paramsKV(1).d=zeros(size(WBT1993(i).E_Nm2));
+    
+    
         for j=1:1:length(WBT1993(i).E_Nm2)
-            loglog(paramsNKV(1).k(j),...
-                   paramsNKV(1).d(j),...
-                'o','Color',WBT1993(i).color,...
-                'MarkerFaceColor',WBT1993(i).color);
-            hold on;             
+            paramsKV(1).k(j) = WBT1993(i).E_Nm2(j)*(area_m2/length_m);
+            paramsKV(1).d(j) = WBT1993(i).mu_Nsm2(j)*(area_m2/length_m);
         end
-
-        xlabel('Stiffness log(N/m)');
-        ylabel('Damping log(Ns/m');
-        title('C.');
-        
-        box off;        
     
-    subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
-        plot(omegaHz,responseNKV.storage,...
-            '-','Color',WBT1993(i).color);
-        hold on;
-        xlabel('Frequency (Hz)');
-        ylabel('Storage Modulus N/m');
-        title('C.');
-        box off;
+    
+        settingsKV.applyParameterMap=0;
+        responseKV = calcKelvinVoigtNetworkImpedance(omega,paramsKV,settingsKV);
+    
+        figure(figH);
+        subplot('Position',reshape(subPlotPanel(1,1,:),1,4));
+            plot(omegaHz,responseKV.gain,'-','Color',WBT1993(i).color,...
+                 'DisplayName',WBT1993(i).name);
+            hold on;
 
-    subplot('Position',reshape(subPlotPanel(2,2,:),1,4));
-        plot(omegaHz,responseNKV.loss,...
-            '-','Color',WBT1993(i).color);
-        hold on;
-        xlabel('Frequency (Hz)');
-        ylabel('Loss Modulus N/m');
-        title('D.');
-        box off;
+        
+        subplot('Position',reshape(subPlotPanel(1,2,:),1,4));
+            plot(jsonData(4).segment.H2.frequencyHz,...
+                 jsonData(4).segment.H2.phase.*(180/pi),...
+                 '-','Color',[1,1,1].*0.5,'LineWidth',1);
+            hold on;    
+            plot(omegaHz,responseKV.phase.*(180/pi),...
+                '-','Color',WBT1993(i).color);
+            hold on;    
 
-    subplot('Position',reshape(subPlotPanel(2,3,:),1,4));
-        plot(omegaHz,atan2(responseNKV.loss,...
-                           responseNKV.storage).*(180/pi),...
-            '-','Color',WBT1993(i).color);
-        hold on;    
-        xlabel('Frequency (Hz)');
-        ylabel('$$\delta$$');
-        title('E.');
-        box off;    
+    
+        subplot('Position',reshape(subPlotPanel(1,3,:),1,4));
+    
+            loglog(paramsKV(1).k(:),...
+                   paramsKV(1).d(:),...
+                '-','Color',WBT1993(i).color,...
+                'MarkerFaceColor',WBT1993(i).color);
+            hold on;            
+            loglog(paramsKV(1).k(:),...
+               paramsKV(1).d(:),...
+            'o','Color',WBT1993(i).color,...
+            'MarkerFaceColor',WBT1993(i).color);
+            hold on;  
+    
+            if(i==length(WBT1993))
+                loglog(WBT1993Fit(1).k(:),...
+                       WBT1993Fit(1).d(:),...
+                    '-','Color',lineColors.red,...
+                    'MarkerFaceColor',lineColors.red);
+                hold on;            
+                loglog(WBT1993Fit(1).k(:),...
+                   WBT1993Fit(1).d(:),...
+                'o','Color',lineColors.red,...
+                'MarkerFaceColor',lineColors.red);
+                hold on;  
+            end
+    
+            xlabel('Stiffness log(N/m)');
+            ylabel('Damping log(Ns/m');
+            title('C.');
+            
+            box off;        
+        
+        subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
+            plot(omegaHz,responseKV.storage,...
+                '-','Color',WBT1993(i).color);
+            hold on;
+
+    
+        subplot('Position',reshape(subPlotPanel(2,2,:),1,4));
+
+            plot(omegaHz,responseKV.loss,...
+                '-','Color',WBT1993(i).color);
+    end
 end
 
 

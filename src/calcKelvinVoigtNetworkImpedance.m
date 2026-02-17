@@ -1,4 +1,6 @@
-function response = calcNComponentKelvinVoigtModel(omega,params)
+function response = calcKelvinVoigtNetworkImpedance(omega,paramsIn,settings)
+
+params = getKelvinVoigtNetworkParameters(paramsIn,settings);
 
 z = complex(0,0);
 for i=1:1:length(params)
@@ -11,7 +13,7 @@ for i=1:1:length(params)
     zi = 1./ziInv;
     z = z + zi;    
 end
-
+response.frequency=omega;
 response.gain=abs(z);
 response.phase=angle(z);
 response.storage=real(z);

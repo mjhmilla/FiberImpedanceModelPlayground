@@ -44,7 +44,7 @@ paramsN3(2).k        = [params3.E2;params3.E3];
 paramsN3(2).alpha    = [         0;params3.alpha];
 paramsN3(2).tau      = [         0;params3.tau];
 
-responseN3 = calcNComponentZenerModel(omega,paramsN3);
+responseN3 = calcZenerNetworkImpedance(omega,paramsN3);
 
 figH=figure;
 subplot(2,3,1);      
@@ -86,5 +86,5 @@ subplot(2,3,6);
     hold on;
     plot(omegaHz,atan2(responseN3.loss,responseN3.storage).*(180/pi),'-m');    
     xlabel('Frequency (Hz)');
-    ylabel('\delta');
+    ylabel('$$\delta$$');
     box off;

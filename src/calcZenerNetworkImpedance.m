@@ -1,4 +1,4 @@
-function response = calcNComponentZenerModel(omega,params)
+function response = calcZenerNetworkImpedance(omega,params)
 
 z = complex(0,0);
 for i=1:1:length(params)
