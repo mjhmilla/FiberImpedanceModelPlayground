@@ -82,11 +82,11 @@ length_m  = length_mm*mm2m;
 %%
 % New model to test:
 %
-%           k2
-%        |-/\/\/-|
-% |--[---|       |--
-%    d1  |---[---|
-%           d2
+%                      k2
+%                   |-/\/\/-|
+% |--[----/\/\/-----|       |--
+%    d1     k1      |---[---|
+%                      d2
 %  
 % d1: represents the cross-bridge-actin bond.
 % k2 & d2: represents the impedance of the attached cross-bridges
@@ -412,6 +412,19 @@ subplot('Position',reshape(subPlotPanel(1,2,:),1,4));
     title('B.');
     
     box off;
+
+subplot('Position',reshape(subPlotPanel(1,3,:),1,4));
+    plot(jsonData(4).segment.H2.frequencyHz,...
+         jsonData(4).segment.H2.coherenceSq,...
+         '-','Color',[1,1,1].*0.5,'LineWidth',1);
+    hold on;    
+    box off;
+
+    xlabel('Frequency (Hz)');
+    ylabel('Coherence Squared ($$\phi^2$$)');
+    title('C.');
+    
+    box off;    
     
 
 subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
@@ -522,38 +535,38 @@ if(flag_plotWBT1993==1)
                 '-','Color',WBT1993(i).color);
             hold on;    
 
-    
-        subplot('Position',reshape(subPlotPanel(1,3,:),1,4));
-    
-            loglog(paramsKV(1).k(:),...
-                   paramsKV(1).d(:),...
-                '-','Color',WBT1993(i).color,...
-                'MarkerFaceColor',WBT1993(i).color);
-            hold on;            
-            loglog(paramsKV(1).k(:),...
-               paramsKV(1).d(:),...
-            'o','Color',WBT1993(i).color,...
-            'MarkerFaceColor',WBT1993(i).color);
-            hold on;  
-    
-            if(i==length(WBT1993))
-                loglog(WBT1993Fit(1).k(:),...
-                       WBT1993Fit(1).d(:),...
-                    '-','Color',lineColors.red,...
-                    'MarkerFaceColor',lineColors.red);
-                hold on;            
-                loglog(WBT1993Fit(1).k(:),...
-                   WBT1993Fit(1).d(:),...
-                'o','Color',lineColors.red,...
-                'MarkerFaceColor',lineColors.red);
-                hold on;  
-            end
-    
-            xlabel('Stiffness log(N/m)');
-            ylabel('Damping log(Ns/m');
-            title('C.');
-            
-            box off;        
+%     
+%         subplot('Position',reshape(subPlotPanel(1,3,:),1,4));
+%     
+%             loglog(paramsKV(1).k(:),...
+%                    paramsKV(1).d(:),...
+%                 '-','Color',WBT1993(i).color,...
+%                 'MarkerFaceColor',WBT1993(i).color);
+%             hold on;            
+%             loglog(paramsKV(1).k(:),...
+%                paramsKV(1).d(:),...
+%             'o','Color',WBT1993(i).color,...
+%             'MarkerFaceColor',WBT1993(i).color);
+%             hold on;  
+%     
+%             if(i==length(WBT1993))
+%                 loglog(WBT1993Fit(1).k(:),...
+%                        WBT1993Fit(1).d(:),...
+%                     '-','Color',lineColors.red,...
+%                     'MarkerFaceColor',lineColors.red);
+%                 hold on;            
+%                 loglog(WBT1993Fit(1).k(:),...
+%                    WBT1993Fit(1).d(:),...
+%                 'o','Color',lineColors.red,...
+%                 'MarkerFaceColor',lineColors.red);
+%                 hold on;  
+%             end
+%     
+%             xlabel('Stiffness log(N/m)');
+%             ylabel('Damping log(Ns/m');
+%             title('C.');
+%             
+%             box off;        
         
         subplot('Position',reshape(subPlotPanel(2,1,:),1,4));
             plot(omegaHz,responseKV.storage,...
